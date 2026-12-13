@@ -166,16 +166,48 @@ uploads new captures each run.
 
 ### Run it automatically
 
-Add a cron entry on the pwnagotchi so new handshakes get sent every 15 minutes:
+A pwnagotchi is only online intermittently, so the best approach is
+**event-driven**: upload the moment the server becomes reachable (e.g. as soon
+as Tailscale or the SSH tunnel comes up), then keep flushing new captures while
+it stays online. The `install-client.sh` script sets this up for you:
 
 ```bash
-crontab -e
-# add:
-*/15 * * * * /root/pwna-client/pwna-upload.sh >> /var/log/pwna-upload.log 2>&1
+cd /root/pwna-client     # or wherever you copied client/
+sudo ./install-client.sh
 ```
 
-(Option A note: for an unattended SSH tunnel, put the pwnagotchi's SSH **public
-key** in the server user's `~/.ssh/authorized_keys` so no password is needed.)
+That installs `hcxtools`, drops the client into `/root/pwna-client`, and
+installs the **`pwna-watch`** systemd service (`Restart=always`). The watcher:
+
+- probes reachability continuously (every `PWNA_WATCH_OFFLINE_INTERVAL`s, default 20s);
+- the instant the server answers, it flushes all pending handshakes;
+- while online it re-checks for newly captured handshakes every
+  `PWNA_WATCH_ONLINE_INTERVAL`s (default 120s);
+- when connectivity drops it goes quiet and waits — no cron, no fixed schedule.
+
+> **Why a watcher and not a Tailscale "on-connect" hook?** Tailscale brings up
+> its own `tailscale0` interface outside NetworkManager/dhcpcd, so interface-up
+> dispatcher scripts usually don't fire for it. Probing reachability works
+> regardless of how the device gets online.
+
+Manage it like any service:
+
+```bash
+systemctl status pwna-watch
+journalctl -u pwna-watch -f        # watch it flush on reconnect
+```
+
+**Unattended tunnels (Option A):** for the SSH forward to open without a
+password prompt, put the pwnagotchi's SSH **public key** in the server user's
+`~/.ssh/authorized_keys`.
+
+#### Alternative: cron poll
+
+If you'd rather not run a daemon, a simple cron poll still works (every 15 min):
+
+```bash
+*/15 * * * * /root/pwna-client/pwna-upload.sh >> /var/log/pwna-upload.log 2>&1
+```
 
 ---
 

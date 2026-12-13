@@ -1,0 +1,16 @@
+[Unit]
+Description=pwna-watch — event-driven handshake uploader (pwnagotchi side)
+# Start once the base network is up; the script handles reconnections itself.
+After=network.target tailscaled.service
+Wants=network.target
+
+[Service]
+Type=simple
+# Adjust if you installed the client somewhere other than /root/pwna-client.
+WorkingDirectory=/root/pwna-client
+ExecStart=/root/pwna-client/pwna-watch.sh
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

@@ -25,9 +25,19 @@ On the **pwnagotchi** (copy the `client/` folder over):
 
 ```bash
 cd client
-cp .env.example .env       # paste the API key, set how to reach the server
+sudo ./install-client.sh   # installs hcxtools + the event-driven watcher service
+sudo nano /root/pwna-client/.env   # paste the API key, set how to reach the server
+sudo systemctl enable --now pwna-watch
+```
+
+The `pwna-watch` service phones home **whenever the device is online** — it
+flushes handshakes the moment the server becomes reachable (e.g. Tailscale/SSH
+comes up) and keeps sending new captures while connected. Prefer a manual run
+or a cron poll instead? See [TUTORIAL.md](TUTORIAL.md). Ad-hoc commands:
+
+```bash
 ./pwna-upload.sh test      # check connectivity
-./pwna-upload.sh           # convert + upload new handshakes
+./pwna-upload.sh           # convert + upload new handshakes now
 ./pwna-upload.sh results   # read cracked PSKs
 ```
 
@@ -66,6 +76,8 @@ variables live in [`client/.env.example`](client/.env.example).
 | `install.sh` | server | Install/upgrade the service (idempotent; keeps your `.env`) |
 | `get-wordlist.sh` | server | Download rockyou.txt (or a custom `URL`) |
 | `uninstall.sh` | server | Remove the service (`PURGE_DATA=1` also wipes captures) |
+| `client/install-client.sh` | pwnagotchi | Install hcxtools + the `pwna-watch` service |
+| `client/pwna-watch.sh` | pwnagotchi | Event-driven daemon: upload whenever the server is reachable |
 | `client/pwna-upload.sh` | pwnagotchi | Convert `.pcap`→`.22000` and upload; `results`/`test` subcommands |
 | `deploy.mjs` | author's homelab | Remote-deploy to VM02 over SSH (not needed for a normal install) |
 
