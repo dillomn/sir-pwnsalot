@@ -1,0 +1,20 @@
+[Unit]
+Description=pwna-server — pwnagotchi handshake-cracking receiver
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/pwna-server
+EnvironmentFile=/opt/pwna-server/.env
+ExecStart=/opt/pwna-server/venv/bin/gunicorn --workers 2 --bind ${PWNA_BIND}:${PWNA_PORT} app:app
+Restart=on-failure
+RestartSec=3
+
+# Light hardening (kept loose so hashcat can write its session/potfile).
+NoNewPrivileges=true
+ProtectControlGroups=true
+ProtectKernelTunables=true
+
+[Install]
+WantedBy=multi-user.target
