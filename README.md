@@ -1,36 +1,55 @@
 # pwna-server
 
-Handshake-cracking receiver for a pwnagotchi. The device captures WPA
-handshakes, converts them to hashcat's `.22000` format, uploads them here,
-and the server runs `hashcat -m 22000` against a wordlist.
+A small service that receives WPA handshakes from a
+[pwnagotchi](https://pwnagotchi.ai), runs [hashcat](https://hashcat.net)
+against them, and hands back the cracked passwords. Ships with a one-command
+installer, a systemd service, and a pwnagotchi-side uploader.
 
-**Authorized use only** — crack handshakes for networks you own or are
-permitted to test (originally built/tested against `Brooks37`).
+> **⚠️ Authorized use only.** Only capture and upload handshakes for networks
+> you own or are explicitly permitted to test. You are responsible for
+> complying with the law where you are. (Built/tested against the author's own
+> `Brooks37` network.)
 
-## Where it lives
+## Quick start
 
-- **Dev/git home:** ORB (`~/pwna-server`) — open with `cdc pwna-server`.
-- **Runs on:** VM02 (`192.168.1.197`) at `/opt/pwna-server`, as the
-  `pwna-server` systemd service (gunicorn), bound to `127.0.0.1:8080`.
-
-## Deploy
+On the **server** (the box that will crack — Debian/Ubuntu/Kali/Pi OS):
 
 ```bash
-cd ~/pwna-server
-DRYRUN=1 node deploy.mjs   # preview
-node deploy.mjs            # ship + (re)install the service on VM02
+git clone https://github.com/dillomn/sir-pwnsalot.git
+cd sir-pwnsalot
+sudo ./install.sh          # installs deps, service, generates an API key
+sudo ./get-wordlist.sh     # downloads rockyou.txt
 ```
 
-`deploy.mjs` stages the git-tracked files to VM02, creates/syncs the venv,
-installs the systemd unit, seeds `/opt/pwna-server/.env` (generating a random
-`PWNA_API_KEY` on first deploy), ensures `/captures` + `/wordlists`, and
-restarts the service. It never overwrites an existing `.env`.
+On the **pwnagotchi** (copy the `client/` folder over):
 
-## Wordlist
+```bash
+cd client
+cp .env.example .env       # paste the API key, set how to reach the server
+./pwna-upload.sh test      # check connectivity
+./pwna-upload.sh           # convert + upload new handshakes
+./pwna-upload.sh results   # read cracked PSKs
+```
 
-Not shipped (it's large and not git-tracked). Drop one at
-`/wordlists/rockyou.txt` on VM02, or point `PWNA_WORDLIST` elsewhere in
-`.env`. Until then `/upload` returns `503`.
+**→ Full walkthrough with every option explained: [TUTORIAL.md](TUTORIAL.md).**
+
+## Configuration (`.env`)
+
+The server reads all config from `/opt/pwna-server/.env` (created by
+`install.sh` from [`.env.example`](.env.example)):
+
+| Variable          | Default                  | Meaning |
+|-------------------|--------------------------|---------|
+| `PWNA_API_KEY`    | *(generated)*            | Shared secret; clients send it as `X-API-Key` |
+| `PWNA_BIND`       | `127.0.0.1`              | Listen address (loopback = off the network) |
+| `PWNA_PORT`       | `8080`                   | Listen port |
+| `PWNA_UPLOAD_DIR` | `/captures`              | Uploads + `found.pot` |
+| `PWNA_WORDLIST`   | `/wordlists/rockyou.txt` | Wordlist hashcat uses |
+
+Override any of them at install time, e.g.
+`sudo PWNA_PORT=9000 PWNA_BIND=0.0.0.0 ./install.sh`. Edit `.env` and
+`sudo systemctl restart pwna-server` to change later. The client's own
+variables live in [`client/.env.example`](client/.env.example).
 
 ## API (header `X-API-Key: <PWNA_API_KEY>`)
 
@@ -40,17 +59,18 @@ Not shipped (it's large and not git-tracked). Drop one at
 | POST   | `/upload`  | multipart `file=<name>.22000` → starts hashcat |
 | GET    | `/results` | returns the `found.pot` (cracked PSKs) |
 
-## How the pwnagotchi reaches it
+## Scripts
 
-The service binds `127.0.0.1` so the cracker isn't exposed on the network.
-The device opens an SSH local-forward to VM02 and POSTs to the forwarded port,
-e.g.:
+| Script | Where it runs | What it does |
+|--------|---------------|--------------|
+| `install.sh` | server | Install/upgrade the service (idempotent; keeps your `.env`) |
+| `get-wordlist.sh` | server | Download rockyou.txt (or a custom `URL`) |
+| `uninstall.sh` | server | Remove the service (`PURGE_DATA=1` also wipes captures) |
+| `client/pwna-upload.sh` | pwnagotchi | Convert `.pcap`→`.22000` and upload; `results`/`test` subcommands |
+| `deploy.mjs` | author's homelab | Remote-deploy to VM02 over SSH (not needed for a normal install) |
 
-```bash
-ssh -N -L 8080:127.0.0.1:8080 dillon@192.168.1.197 &
-curl -H "X-API-Key: $KEY" -F "file=@handshake.22000" http://127.0.0.1:8080/upload
-curl -H "X-API-Key: $KEY" http://127.0.0.1:8080/results
-```
+## Maintainer note
 
-To expose it directly over Tailscale instead, set `PWNA_BIND` to VM02's
-tailnet IP (or `0.0.0.0`) in `.env` and redeploy.
+Dev/git home is ORB (`~/pwna-server`, `cdc pwna-server`); the author's instance
+runs on VM02 and is deployed with `node deploy.mjs`. Everyone else uses
+`install.sh` directly on their server.
